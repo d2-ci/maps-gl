@@ -216,6 +216,9 @@ class Cluster extends _Layer.default {
     }
     const visibleIds = this._visibleIdSet;
     const features = visibleIds ? this.getFeatures().filter(f => visibleIds.has(f.properties.id)) : this.getFeatures();
+
+    // Its legs and cluster id belong to the old data
+    this.unspiderfy();
     source.setData((0, _geometry.featureCollection)(features));
     if (this._hasPolygons) {
       mapgl.off('idle', this.updatePolygons);

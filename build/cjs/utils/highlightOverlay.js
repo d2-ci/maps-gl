@@ -3,7 +3,7 @@
 Object.defineProperty(exports, "__esModule", {
   value: true
 });
-exports.updateHighlightOverlay = exports.removeHighlightOverlay = exports.getOverlaySourceId = exports.createHighlightOverlay = void 0;
+exports.updateHighlightOverlay = exports.setHighlightOverlayVisibility = exports.removeHighlightOverlay = exports.getOverlaySourceId = exports.createHighlightOverlay = void 0;
 var _geometry = require("./geometry.js");
 var _style = require("./style.js");
 function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
@@ -80,10 +80,17 @@ const createHighlightOverlay = (map, {
       data: (0, _geometry.featureCollection)()
     });
   }
+
+  // Hidden while empty, since a visible layer makes MapLibre load its source's tiles
   const addOverlayLayer = (overlayLayer, colorProperty) => {
-    if (!mapgl.getLayer(overlayLayer.id)) {
+    if (mapgl.getLayer(overlayLayer.id)) {
+      mapgl.setLayoutProperty(overlayLayer.id, 'visibility', 'none');
+    } else {
       mapgl.addLayer(_objectSpread(_objectSpread({}, overlayLayer), {}, {
-        source: sourceId
+        source: sourceId,
+        layout: _objectSpread(_objectSpread({}, overlayLayer.layout), {}, {
+          visibility: 'none'
+        })
       }), beforeId);
     }
     if (colorProperty) {
@@ -113,13 +120,36 @@ const createHighlightOverlay = (map, {
   getOverlays(mapgl).set(sourceId, {
     featureIds: new Set(),
     color: undefined,
-    colorPaint
+    colorPaint,
+    layerIds: overlayLayerIds,
+    isLayerVisible: true,
+    isShown: false
   });
   return overlayLayerIds;
 };
+exports.createHighlightOverlay = createHighlightOverlay;
+const showWhenNeeded = (mapgl, overlay) => {
+  const isShown = overlay.isLayerVisible && overlay.featureIds.size > 0;
+  if (isShown !== overlay.isShown) {
+    overlay.layerIds.forEach(layerId => {
+      if (mapgl.getLayer(layerId)) {
+        mapgl.setLayoutProperty(layerId, 'visibility', isShown ? 'visible' : 'none');
+      }
+    });
+    overlay.isShown = isShown;
+  }
+};
+const setHighlightOverlayVisibility = (map, id, isVisible) => {
+  const mapgl = map.getMapGL();
+  const overlay = getOverlays(mapgl).get(getOverlaySourceId(id));
+  if (overlay) {
+    overlay.isLayerVisible = isVisible;
+    showWhenNeeded(mapgl, overlay);
+  }
+};
 
 // Sends only the features added or removed since the last update
-exports.createHighlightOverlay = createHighlightOverlay;
+exports.setHighlightOverlayVisibility = setHighlightOverlayVisibility;
 const updateHighlightOverlay = (map, {
   id,
   features,
@@ -141,6 +171,7 @@ const updateHighlightOverlay = (map, {
       remove
     });
     overlay.featureIds = featureIds;
+    showWhenNeeded(mapgl, overlay);
   }
   if (color !== overlay.color) {
     overlay.colorPaint.forEach(({
