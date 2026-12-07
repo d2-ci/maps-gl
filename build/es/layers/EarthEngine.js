@@ -29,8 +29,11 @@ class EarthEngine extends Layer {
             this._tileUrl = await worker.getTileUrl();
           }
           if (this._addId === addId) {
+            // The source follows the current org unit filter, the layers never change
             this.createSource();
-            this.createLayers();
+            if (!this.getLayers().length) {
+              this.createLayers();
+            }
             super.addTo(map);
             this.onLoad();
             this._updateMask();
