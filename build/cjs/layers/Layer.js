@@ -190,11 +190,7 @@ class Layer extends _maplibreGl.Evented {
             mapgl.setLayoutProperty(layer.id, 'visibility', value);
           }
         });
-        this._overlayLayerIds.forEach(layerId => {
-          if (mapgl.getLayer(layerId)) {
-            mapgl.setLayoutProperty(layerId, 'visibility', value);
-          }
-        });
+        (0, _highlightOverlay.setHighlightOverlayVisibility)(this.getMap(), this.getId(), isVisible);
       }
 
       // isInteractive() depends on visibility, so the map's cached interactive ids go stale
