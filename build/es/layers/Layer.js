@@ -365,8 +365,13 @@ class Layer extends Evented {
     }
     this.getLayers().forEach(({
       id,
+      type,
       filter: baseFilter
     }) => {
+      // Raster layers draw no features to filter
+      if (type === 'raster') {
+        return;
+      }
       mapgl.setFilter(id, buildVisibleIdsFilter(ids, baseFilter));
     });
     const dropped = dropHiddenIds(this._hoverIds, this._selectedIds, ids);
