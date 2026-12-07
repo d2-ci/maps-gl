@@ -165,6 +165,25 @@ describe('highlightOverlay', () => {
     expect(overlayIds).toEqual([]);
     expect(mapgl.addLayer).not.toHaveBeenCalled();
   });
+  it('adds no source when no layer is cloned, e.g. for a raster layer, since nothing would draw from it', () => {
+    const mapgl = createMockMapgl();
+    const map = createMockMap(mapgl);
+    const overlayIds = (0, _highlightOverlay.createHighlightOverlay)(map, {
+      id: 'layer-1',
+      glLayers: [{
+        id: 'layer-1-raster',
+        type: 'raster'
+      }]
+    });
+    (0, _highlightOverlay.updateHighlightOverlay)(map, {
+      id: 'layer-1',
+      features: [feature(1)]
+    });
+    (0, _highlightOverlay.setHighlightOverlayVisibility)(map, 'layer-1', false);
+    expect(overlayIds).toEqual([]);
+    expect(mapgl.addSource).not.toHaveBeenCalled();
+    expect(mapgl.setLayoutProperty).not.toHaveBeenCalled();
+  });
   it('empties an existing source instead of adding it again, since its features are no longer tracked', () => {
     const mapgl = createMockMapgl({
       existingSourceId: (0, _highlightOverlay.getOverlaySourceId)('layer-1'),
@@ -286,7 +305,11 @@ describe('highlightOverlay', () => {
     const map = createMockMap(mapgl);
     (0, _highlightOverlay.createHighlightOverlay)(map, {
       id: 'layer-1',
-      glLayers: []
+      glLayers: [{
+        id: 'layer-1-point',
+        type: 'circle',
+        paint: {}
+      }]
     });
     const source = mapgl.getSource((0, _highlightOverlay.getOverlaySourceId)('layer-1'));
     (0, _highlightOverlay.updateHighlightOverlay)(map, {
@@ -304,7 +327,11 @@ describe('highlightOverlay', () => {
     const map = createMockMap(mapgl);
     (0, _highlightOverlay.createHighlightOverlay)(map, {
       id: 'layer-1',
-      glLayers: []
+      glLayers: [{
+        id: 'layer-1-point',
+        type: 'circle',
+        paint: {}
+      }]
     });
     const source = mapgl.getSource((0, _highlightOverlay.getOverlaySourceId)('layer-1'));
     (0, _highlightOverlay.updateHighlightOverlay)(map, {
