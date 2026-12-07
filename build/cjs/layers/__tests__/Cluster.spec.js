@@ -194,6 +194,18 @@ describe('Cluster', () => {
         }
       }]);
     });
+    it('Should close an open spider, since its legs and cluster id belong to the old data', () => {
+      const cluster = new _Cluster.default({
+        data
+      });
+      mockMapGL.getSource.mockReturnValue({
+        setData: jest.fn()
+      });
+      cluster.addTo(mockMap);
+      const unspiderfy = jest.spyOn(cluster.spider, 'unspiderfy');
+      cluster.setVisibleIds(['b']);
+      expect(unspiderfy).toHaveBeenCalledTimes(1);
+    });
   });
   describe('onRemove', () => {
     it('Should drop the pending idle listener, so it cannot fire after removal', () => {
