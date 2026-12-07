@@ -11,19 +11,22 @@ const createMockMapgl = ({
     setData: jest.fn(),
     updateData: jest.fn()
   });
+  const layerIds = new Set([existingLayerId]);
   if (existingSourceId) {
     createSource(existingSourceId);
   }
   return {
     addSource: jest.fn(createSource),
-    addLayer: jest.fn(),
+    addLayer: jest.fn(layer => layerIds.add(layer.id)),
     removeLayer: jest.fn(),
     removeSource: jest.fn(),
     setPaintProperty: jest.fn(),
+    setLayoutProperty: jest.fn(),
     getSource: jest.fn(id => sources.get(id)),
-    getLayer: jest.fn(id => id === existingLayerId)
+    getLayer: jest.fn(id => layerIds.has(id))
   };
 };
+const visibilityCalls = mapgl => mapgl.setLayoutProperty.mock.calls.filter(([, key]) => key === 'visibility');
 const feature = id => ({
   id,
   type: 'Feature',
@@ -107,7 +110,8 @@ describe('highlightOverlay', () => {
       type: 'symbol',
       source: (0, _highlightOverlay.getOverlaySourceId)('layer-1'),
       layout: {
-        'icon-image': ['get', 'iconUrl']
+        'icon-image': ['get', 'iconUrl'],
+        visibility: 'none'
       },
       filter: isSymbolFilter
     }), undefined);
@@ -182,6 +186,81 @@ describe('highlightOverlay', () => {
       type: 'FeatureCollection',
       features: []
     });
+    expect(visibilityCalls(mapgl)).toEqual([['layer-1-point-highlight', 'visibility', 'none']]);
+  });
+  it('adds the clones hidden, since a visible layer makes MapLibre load tiles for its empty source', () => {
+    const mapgl = createMockMapgl();
+    const map = createMockMap(mapgl);
+    (0, _highlightOverlay.createHighlightOverlay)(map, {
+      id: 'layer-1',
+      glLayers: [{
+        id: 'layer-1-point',
+        type: 'circle',
+        layout: {
+          'circle-sort-key': 1
+        }
+      }, {
+        id: 'layer-1-symbol',
+        type: 'symbol',
+        layout: {
+          'icon-image': ['get', 'iconUrl']
+        }
+      }]
+    });
+    expect(mapgl.addLayer.mock.calls.map(([layer]) => layer.layout)).toEqual([{
+      'circle-sort-key': 1,
+      visibility: 'none'
+    }, {
+      visibility: 'none'
+    }, {
+      'icon-image': ['get', 'iconUrl'],
+      visibility: 'none'
+    }]);
+  });
+  it('shows the clones while the overlay holds features, and hides them once it is empty', () => {
+    const mapgl = createMockMapgl();
+    const map = createMockMap(mapgl);
+    (0, _highlightOverlay.createHighlightOverlay)(map, {
+      id: 'layer-1',
+      glLayers: [{
+        id: 'layer-1-point',
+        type: 'circle',
+        paint: {}
+      }]
+    });
+    (0, _highlightOverlay.updateHighlightOverlay)(map, {
+      id: 'layer-1',
+      features: [feature(1)]
+    });
+    (0, _highlightOverlay.updateHighlightOverlay)(map, {
+      id: 'layer-1',
+      features: [feature(2)]
+    });
+    (0, _highlightOverlay.updateHighlightOverlay)(map, {
+      id: 'layer-1',
+      features: []
+    });
+    expect(visibilityCalls(mapgl)).toEqual([['layer-1-point-highlight', 'visibility', 'visible'], ['layer-1-point-highlight', 'visibility', 'none']]);
+  });
+  it('keeps the clones hidden while their layer is hidden, and shows them again with it', () => {
+    const mapgl = createMockMapgl();
+    const map = createMockMap(mapgl);
+    (0, _highlightOverlay.createHighlightOverlay)(map, {
+      id: 'layer-1',
+      glLayers: [{
+        id: 'layer-1-point',
+        type: 'circle',
+        paint: {}
+      }]
+    });
+    (0, _highlightOverlay.setHighlightOverlayVisibility)(map, 'layer-1', false);
+    (0, _highlightOverlay.updateHighlightOverlay)(map, {
+      id: 'layer-1',
+      features: [feature(1)]
+    });
+    expect(visibilityCalls(mapgl)).toEqual([]);
+    (0, _highlightOverlay.setHighlightOverlayVisibility)(map, 'layer-1', true);
+    expect(visibilityCalls(mapgl)).toEqual([['layer-1-point-highlight', 'visibility', 'visible']]);
   });
   it('draws the hovered look in the clones, so overlay features need no feature-state', () => {
     const mapgl = createMockMapgl();
