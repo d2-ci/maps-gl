@@ -5,7 +5,7 @@ function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" 
 function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 /* global mockMap, mockMapGL */
 import { idFilter, isPolygon } from '../../utils/filters.js';
-import { updateHighlightOverlay } from '../../utils/highlightOverlay.js';
+import { setHighlightOverlayVisibility, updateHighlightOverlay } from '../../utils/highlightOverlay.js';
 import Layer from '../Layer.js';
 
 // createHighlightOverlay returns undefined, so tests set _overlayLayerIds themselves
@@ -413,12 +413,13 @@ describe('Layer', () => {
       id: 'layer-1'
     });
     layer.addTo(mockMap);
-    layer._overlayLayerIds = ['layer-1-highlight'];
     mockMapGL.getLayer.mockReturnValue(true);
     mockMapGL.setLayoutProperty.mockClear();
     layer.setVisibility(false);
     expect(mockMapGL.setLayoutProperty).toHaveBeenCalledWith('layer-1', 'visibility', 'none');
-    expect(mockMapGL.setLayoutProperty).toHaveBeenCalledWith('layer-1-highlight', 'visibility', 'none');
+    expect(setHighlightOverlayVisibility).toHaveBeenLastCalledWith(mockMap, layer.getId(), false);
+    layer.setVisibility(true);
+    expect(setHighlightOverlayVisibility).toHaveBeenLastCalledWith(mockMap, layer.getId(), true);
   });
   it('Should wire and unwire onMouseEnter/onMouseLeave callbacks', () => {
     const onMouseEnter = jest.fn();
