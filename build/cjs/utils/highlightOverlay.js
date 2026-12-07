@@ -61,17 +61,47 @@ const iconHighlightHalo = layer => ({
 const isIconLayer = layer => layer.type === 'symbol' && layer.layout?.['icon-image'] !== undefined;
 const getOverlaySourceId = id => `${id}-highlight`;
 
-// Holds only the hovered/selected features, drawn by clones above the base layers
+// Each clone with the paint property that takes the highlight color
 exports.getOverlaySourceId = getOverlaySourceId;
+const getClones = glLayers => glLayers.flatMap(layer => {
+  if (isIconLayer(layer)) {
+    // Halo first, so the icon clone renders on top of it
+    return [{
+      layer: iconHighlightHalo(layer),
+      colorProperty: 'circle-color'
+    }, {
+      layer: _objectSpread(_objectSpread({}, layer), {}, {
+        id: `${layer.id}-highlight-icon`
+      })
+    }];
+  }
+  if (CLONEABLE_TYPES.has(layer.type)) {
+    return [{
+      layer: _objectSpread(_objectSpread({}, layer), {}, {
+        id: `${layer.id}-highlight`,
+        paint: hoveredPaint(layer.paint)
+      }),
+      colorProperty: COLOR_PROPERTY[layer.type]
+    }];
+  }
+  return [];
+});
+
+// Holds only the hovered/selected features, drawn by clones above the base layers
 const createHighlightOverlay = (map, {
   id,
   glLayers,
   beforeId
 }) => {
+  const clones = getClones(glLayers);
+
+  // e.g. raster layers, which have nothing to highlight
+  if (!clones.length) {
+    return [];
+  }
   const mapgl = map.getMapGL();
   const sourceId = getOverlaySourceId(id);
   const source = mapgl.getSource(sourceId);
-  const colorPaint = [];
   if (source) {
     source.setData((0, _geometry.featureCollection)());
   } else {
@@ -82,41 +112,33 @@ const createHighlightOverlay = (map, {
   }
 
   // Hidden while empty, since a visible layer makes MapLibre load its source's tiles
-  const addOverlayLayer = (overlayLayer, colorProperty) => {
-    if (mapgl.getLayer(overlayLayer.id)) {
-      mapgl.setLayoutProperty(overlayLayer.id, 'visibility', 'none');
+  clones.forEach(({
+    layer
+  }) => {
+    if (mapgl.getLayer(layer.id)) {
+      mapgl.setLayoutProperty(layer.id, 'visibility', 'none');
     } else {
-      mapgl.addLayer(_objectSpread(_objectSpread({}, overlayLayer), {}, {
+      mapgl.addLayer(_objectSpread(_objectSpread({}, layer), {}, {
         source: sourceId,
-        layout: _objectSpread(_objectSpread({}, overlayLayer.layout), {}, {
+        layout: _objectSpread(_objectSpread({}, layer.layout), {}, {
           visibility: 'none'
         })
       }), beforeId);
     }
-    if (colorProperty) {
-      colorPaint.push({
-        layerId: overlayLayer.id,
-        property: colorProperty,
-        value: overlayLayer.paint?.[colorProperty]
-      });
-    }
-    return overlayLayer.id;
-  };
-  const overlayLayerIds = glLayers.flatMap(layer => {
-    if (isIconLayer(layer)) {
-      // Halo first, so the icon clone renders on top of it
-      return [addOverlayLayer(iconHighlightHalo(layer), 'circle-color'), addOverlayLayer(_objectSpread(_objectSpread({}, layer), {}, {
-        id: `${layer.id}-highlight-icon`
-      }))];
-    }
-    if (CLONEABLE_TYPES.has(layer.type)) {
-      return [addOverlayLayer(_objectSpread(_objectSpread({}, layer), {}, {
-        id: `${layer.id}-highlight`,
-        paint: hoveredPaint(layer.paint)
-      }), COLOR_PROPERTY[layer.type])];
-    }
-    return [];
   });
+  const overlayLayerIds = clones.map(({
+    layer
+  }) => layer.id);
+  const colorPaint = clones.filter(({
+    colorProperty
+  }) => colorProperty).map(({
+    layer,
+    colorProperty
+  }) => ({
+    layerId: layer.id,
+    property: colorProperty,
+    value: layer.paint?.[colorProperty]
+  }));
   getOverlays(mapgl).set(sourceId, {
     featureIds: new Set(),
     color: undefined,
