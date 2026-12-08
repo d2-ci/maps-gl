@@ -248,6 +248,7 @@ describe('EarthEngine', () => {
     };
     beforeEach(() => {
       mockMapGL.getSource.mockReset();
+      mockMapGL.getLayer.mockReset();
       mockMapGL.setFilter.mockClear();
       mockMapGL.getStyle.mockReturnValue({
         layers: []
@@ -340,9 +341,11 @@ describe('EarthEngine', () => {
       const {
         layer
       } = await addLayerWithMaskSource();
+      mockMapGL.getLayer.mockReturnValue(true);
       layer.setVisibleIds(['O6uvpzGd5pu']);
-      const maskFilterCalls = mockMapGL.setFilter.mock.calls.filter(([layerId]) => layerId === `${layer.getId()}-mask`);
-      expect(maskFilterCalls).toHaveLength(0);
+      const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id);
+      expect(filteredIds).toContain(`${layer.getId()}-polygon`);
+      expect(filteredIds).not.toContain(`${layer.getId()}-mask`);
     });
   });
 });
