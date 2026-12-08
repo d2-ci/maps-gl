@@ -3,7 +3,7 @@
 Object.defineProperty(exports, "__esModule", {
   value: true
 });
-exports.setTemplate = exports.normalizeIds = exports.getFeaturesString = exports.dropHiddenIds = void 0;
+exports.setTemplate = exports.normalizeIds = exports.isSameIds = exports.getFeaturesString = exports.filterVisibleIds = void 0;
 // Replaces {key} with data in a string template
 const setTemplate = (text, data) => text.replace(/\{ *([\w_-]+) *\}/g, (_, key) => data[key] ?? '');
 
@@ -20,15 +20,17 @@ const normalizeIds = ids => {
   }
   return ids === undefined || ids === null ? [] : [ids];
 };
+
+// null and undefined both mean no ids
 exports.normalizeIds = normalizeIds;
-const dropHiddenIds = (hoverIds, selectedIds, visibleIds) => {
-  if (!visibleIds) {
-    return null;
+const isSameIds = (ids, otherIds) => {
+  if (!ids || !otherIds) {
+    return !ids && !otherIds;
   }
-  const visible = new Set(visibleIds);
-  return {
-    hoverIds: hoverIds.filter(id => visible.has(id)),
-    selectedIds: selectedIds.filter(id => visible.has(id))
-  };
+  return ids.length === otherIds.length && ids.every((id, index) => id === otherIds[index]);
 };
-exports.dropHiddenIds = dropHiddenIds;
+
+// null/undefined visibleIdSet means no restriction
+exports.isSameIds = isSameIds;
+const filterVisibleIds = (ids, visibleIdSet) => visibleIdSet ? ids.filter(id => visibleIdSet.has(id)) : ids;
+exports.filterVisibleIds = filterVisibleIds;

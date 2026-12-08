@@ -3,7 +3,7 @@ function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" 
 function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 import { Evented } from 'maplibre-gl';
 import { v4 as uuidv4 } from 'uuid';
-import { dropHiddenIds, normalizeIds } from '../utils/core.js';
+import { filterVisibleIds, isSameIds, normalizeIds } from '../utils/core.js';
 import { getBoundsFromLayers } from '../utils/geometry.js';
 import { updateHighlightOverlay } from '../utils/highlightOverlay.js';
 class LayerGroup extends Evented {
@@ -46,10 +46,17 @@ class LayerGroup extends Evented {
     this._isVisible = true;
     this._hoverIds = [];
     this._selectedIds = [];
+    this._visibleIds = null;
+    this._visibleIdSet = null;
     this._highlightColor = undefined;
   }
   createLayer() {
     this._layerConfigs.forEach(config => this._layers.push(this._map.createLayer(config)));
+
+    // Sub-layers created after setVisibleIds() start with its ids
+    if (this._visibleIds) {
+      this._layers.forEach(layer => layer.setVisibleIds(this._visibleIds));
+    }
     if (this.options.opacity) {
       this.setOpacity(this.options.opacity);
     }
@@ -117,13 +124,13 @@ class LayerGroup extends Evented {
     this._syncOverlay();
   }
   setVisibleIds(ids) {
-    this._layers.forEach(layer => layer.setVisibleIds(ids));
-    const dropped = dropHiddenIds(this._hoverIds, this._selectedIds, ids);
-    if (dropped) {
-      this._hoverIds = dropped.hoverIds;
-      this._selectedIds = dropped.selectedIds;
-      this._syncOverlay();
+    if (isSameIds(ids, this._visibleIds)) {
+      return;
     }
+    this._layers.forEach(layer => layer.setVisibleIds(ids));
+    this._visibleIds = ids;
+    this._visibleIdSet = ids ? new Set(ids) : null;
+    this._syncOverlay();
   }
 
   // A group overlay would reuse its sub-layers' overlay layer ids, so it fills theirs
@@ -132,7 +139,7 @@ class LayerGroup extends Evented {
     if (!map) {
       return;
     }
-    const ids = [...new Set([...this._hoverIds, ...this._selectedIds])];
+    const ids = filterVisibleIds([...new Set([...this._hoverIds, ...this._selectedIds])], this._visibleIdSet);
     this._layers.forEach(layer => {
       const features = ids.flatMap(id => layer.getFeaturesById(id));
       updateHighlightOverlay(map, {

@@ -43,6 +43,8 @@ class Layer extends _maplibreGl.Evented {
     this._overlayLayerIds = [];
     this._hoverIds = [];
     this._selectedIds = [];
+    this._visibleIds = null;
+    this._visibleIdSet = null;
     this._highlightColor = undefined;
     this._featuresIndexSource = null;
     this._featuresByUid = null;
@@ -85,6 +87,11 @@ class Layer extends _maplibreGl.Evented {
           mapgl.addLayer(layer, beforeId);
         }
       });
+
+      // Layers come back with their own filter, e.g. after a basemap switch
+      if (this._visibleIds) {
+        this._applyVisibleIds();
+      }
     }
     if (map.styleIsLoaded()) {
       this._overlayLayerIds = (0, _highlightOverlay.createHighlightOverlay)(map, {
@@ -373,6 +380,21 @@ class Layer extends _maplibreGl.Evented {
 
   // null/undefined ids restore each layer's own filter
   setVisibleIds(ids) {
+    if ((0, _core.isSameIds)(ids, this._visibleIds)) {
+      return;
+    }
+    this._visibleIds = ids;
+    this._visibleIdSet = ids ? new Set(ids) : null;
+    this._applyVisibleIds();
+
+    // A group sub-layer has none, and emptying the overlay the group filled makes it blink
+    if (this._hoverIds.length || this._selectedIds.length) {
+      this._syncOverlay();
+    }
+  }
+
+  // Override if the layer can't be filtered by id
+  _applyVisibleIds() {
     const mapgl = this.getMapGL();
     if (!mapgl) {
       return;
@@ -383,30 +405,28 @@ class Layer extends _maplibreGl.Evented {
       filter: baseFilter
     }) => {
       // Raster layers draw no features to filter
-      if (type === 'raster' || this._visibleIdsFilterExemptIds.has(id)) {
+      if (type === 'raster' || this._visibleIdsFilterExemptIds.has(id) || !mapgl.getLayer(id)) {
         return;
       }
       // maps-gl builds this filter, and MapLibre's validation copies the whole style
-      mapgl.setFilter(id, buildVisibleIdsFilter(ids, baseFilter), {
+      mapgl.setFilter(id, buildVisibleIdsFilter(this._visibleIds, baseFilter), {
         validate: false
       });
     });
-    const dropped = (0, _core.dropHiddenIds)(this._hoverIds, this._selectedIds, ids);
-    if (dropped) {
-      this._hoverIds = dropped.hoverIds;
-      this._selectedIds = dropped.selectedIds;
-      this._syncOverlay();
-    }
   }
 
-  // Syncs the highlight overlay with the union of hovered/selected ids
+  // Override if the layer hides features in other ways
+  _getOverlayIds() {
+    return (0, _core.filterVisibleIds)([...new Set([...this._hoverIds, ...this._selectedIds])], this._visibleIdSet);
+  }
+
+  // Syncs the highlight overlay with the currently visible hovered/selected ids
   _syncOverlay() {
     const map = this.getMap();
     if (!map) {
       return;
     }
-    const ids = [...new Set([...this._hoverIds, ...this._selectedIds])];
-    const features = ids.flatMap(id => this.getFeaturesById(id));
+    const features = this._getOverlayIds().flatMap(id => this.getFeaturesById(id));
     (0, _highlightOverlay.updateHighlightOverlay)(map, {
       id: this.getId(),
       features,

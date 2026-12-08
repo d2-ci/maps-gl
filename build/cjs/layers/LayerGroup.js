@@ -52,10 +52,17 @@ class LayerGroup extends _maplibreGl.Evented {
     this._isVisible = true;
     this._hoverIds = [];
     this._selectedIds = [];
+    this._visibleIds = null;
+    this._visibleIdSet = null;
     this._highlightColor = undefined;
   }
   createLayer() {
     this._layerConfigs.forEach(config => this._layers.push(this._map.createLayer(config)));
+
+    // Sub-layers created after setVisibleIds() start with its ids
+    if (this._visibleIds) {
+      this._layers.forEach(layer => layer.setVisibleIds(this._visibleIds));
+    }
     if (this.options.opacity) {
       this.setOpacity(this.options.opacity);
     }
@@ -123,13 +130,13 @@ class LayerGroup extends _maplibreGl.Evented {
     this._syncOverlay();
   }
   setVisibleIds(ids) {
-    this._layers.forEach(layer => layer.setVisibleIds(ids));
-    const dropped = (0, _core.dropHiddenIds)(this._hoverIds, this._selectedIds, ids);
-    if (dropped) {
-      this._hoverIds = dropped.hoverIds;
-      this._selectedIds = dropped.selectedIds;
-      this._syncOverlay();
+    if ((0, _core.isSameIds)(ids, this._visibleIds)) {
+      return;
     }
+    this._layers.forEach(layer => layer.setVisibleIds(ids));
+    this._visibleIds = ids;
+    this._visibleIdSet = ids ? new Set(ids) : null;
+    this._syncOverlay();
   }
 
   // A group overlay would reuse its sub-layers' overlay layer ids, so it fills theirs
@@ -138,7 +145,7 @@ class LayerGroup extends _maplibreGl.Evented {
     if (!map) {
       return;
     }
-    const ids = [...new Set([...this._hoverIds, ...this._selectedIds])];
+    const ids = (0, _core.filterVisibleIds)([...new Set([...this._hoverIds, ...this._selectedIds])], this._visibleIdSet);
     this._layers.forEach(layer => {
       const features = ids.flatMap(id => layer.getFeaturesById(id));
       (0, _highlightOverlay.updateHighlightOverlay)(map, {

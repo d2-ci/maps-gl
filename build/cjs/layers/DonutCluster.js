@@ -214,9 +214,9 @@ class DonutCluster extends _Cluster.default {
   }
 
   // Cluster ids pass to other clusters with new data, so markers are rebuilt
-  setVisibleIds(ids) {
+  _applyVisibleIds() {
     this.removeClusters();
-    super.setVisibleIds(ids);
+    super._applyVisibleIds();
   }
   setOpacity(opacity) {
     super.setOpacity(opacity);

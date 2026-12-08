@@ -223,15 +223,21 @@ class EarthEngine extends _Layer.default {
   // Filter the org units features shown
   filter(ids) {
     this._filteredFeatureIds = ids;
+    this._filteredIdSet = Array.isArray(ids) ? new Set(ids) : null;
     const source = this.getMapGL().getSource(this.getId());
     if (source) {
       source.setData((0, _geometry.featureCollection)(this.getFilteredFeatures()));
     }
     this._updateMask();
+    this._syncOverlay();
   }
-  setVisibleIds(ids) {
-    super.setVisibleIds(ids);
-    this._visibleIds = ids;
+
+  // Org units hidden by filter() lose their highlight too
+  _getOverlayIds() {
+    return (0, _core.filterVisibleIds)(super._getOverlayIds(), this._filteredIdSet);
+  }
+  _applyVisibleIds() {
+    super._applyVisibleIds();
     this._updateMask();
   }
   _updateMask() {
@@ -240,12 +246,9 @@ class EarthEngine extends _Layer.default {
     if (!maskSource) {
       return;
     }
-    const {
-      _filteredFeatureIds: filteredIds,
-      _visibleIds: visibleIds
-    } = this;
+    const filteredIds = this._filteredFeatureIds;
     const filteredIdSet = Array.isArray(filteredIds) ? new Set(filteredIds) : null;
-    const visibleIdSet = Array.isArray(visibleIds) ? new Set(visibleIds) : null;
+    const visibleIdSet = this._visibleIdSet;
     const hidden = this.getFeatures().filter(feature => {
       const id = feature.properties.id;
       const passesFilter = !filteredIdSet || filteredIdSet.has(id);

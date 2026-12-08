@@ -1,7 +1,9 @@
 "use strict";
 
+var highlightOverlay = _interopRequireWildcard(require("../../utils/highlightOverlay.js"));
 var _EarthEngine = _interopRequireDefault(require("../EarthEngine.js"));
 function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+function _interopRequireWildcard(e, t) { if ("function" == typeof WeakMap) var r = new WeakMap(), n = new WeakMap(); return (_interopRequireWildcard = function (e, t) { if (!t && e && e.__esModule) return e; var o, i, f = { __proto__: null, default: e }; if (null === e || "object" != typeof e && "function" != typeof e) return f; if (o = t ? n : r) { if (o.has(e)) return o.get(e); o.set(e, f); } for (const t in e) "default" !== t && {}.hasOwnProperty.call(e, t) && ((i = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e, t)) && (i.get || i.set) ? o(f, t, i) : f[t] = e[t]); return f; })(e, t); }
 function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
 function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t = null != arguments[r] ? arguments[r] : {}; r % 2 ? ownKeys(Object(t), !0).forEach(function (r) { _defineProperty(e, r, t[r]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function (r) { Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r)); }); } return e; }
 function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
@@ -263,6 +265,19 @@ describe('EarthEngine', () => {
       } = await addLayerWithMaskSource();
       layer.filter(['O6uvpzGd5pu']);
       expect(featureIds(maskSource.setData.mock.lastCall[0]).sort()).toEqual(['DiszpKrYNg8', 'fdc6uOvgoji'].sort());
+    });
+    it('leaves selected org units hidden by filter() out of the highlight, as setVisibleIds() does', async () => {
+      const {
+        layer
+      } = await addLayerWithMaskSource();
+      const updateOverlay = jest.spyOn(highlightOverlay, 'updateHighlightOverlay').mockImplementation(() => {});
+      layer.select(['O6uvpzGd5pu', 'fdc6uOvgoji'], '#f00');
+      layer.filter(['fdc6uOvgoji', 'DiszpKrYNg8']);
+      const highlighted = updateOverlay.mock.lastCall[1].features.map(({
+        properties
+      }) => properties.id);
+      expect(highlighted).toEqual(['fdc6uOvgoji']);
+      updateOverlay.mockRestore();
     });
     it('setVisibleIds() masks the features it excludes', async () => {
       const {

@@ -236,7 +236,7 @@ class ServerCluster extends Cluster {
       mapgl.off('moveend', this.onMoveEnd);
     }
   }
-  setVisibleIds() {
+  _applyVisibleIds() {
     // Server clusters arrive as tiles, with no features here to filter
   }
   zoomToBounds(bounds) {
