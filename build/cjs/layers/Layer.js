@@ -142,8 +142,8 @@ class Layer extends _maplibreGl.Evented {
             mapgl.removeSource(id);
           }
         });
-        (0, _highlightOverlay.removeHighlightOverlay)(map, this.getId(), this._overlayLayerIds);
       }
+      (0, _highlightOverlay.removeHighlightOverlay)(map, this.getId(), this._overlayLayerIds);
       this._overlayLayerIds = [];
     }
     if (onClick) {
@@ -386,7 +386,10 @@ class Layer extends _maplibreGl.Evented {
       if (type === 'raster' || this._visibleIdsFilterExemptIds.has(id)) {
         return;
       }
-      mapgl.setFilter(id, buildVisibleIdsFilter(ids, baseFilter));
+      // maps-gl builds this filter, and MapLibre's validation copies the whole style
+      mapgl.setFilter(id, buildVisibleIdsFilter(ids, baseFilter), {
+        validate: false
+      });
     });
     const dropped = (0, _core.dropHiddenIds)(this._hoverIds, this._selectedIds, ids);
     if (dropped) {
