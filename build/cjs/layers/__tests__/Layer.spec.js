@@ -4,8 +4,11 @@ var _filters = require("../../utils/filters.js");
 var _highlightOverlay = require("../../utils/highlightOverlay.js");
 var _Layer = _interopRequireDefault(require("../Layer.js"));
 function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
-/* global mockMap, mockMapGL */
-
+function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
+function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t = null != arguments[r] ? arguments[r] : {}; r % 2 ? ownKeys(Object(t), !0).forEach(function (r) { _defineProperty(e, r, t[r]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function (r) { Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r)); }); } return e; }
+function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == typeof i ? i : i + ""; }
+function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); } /* global mockMap, mockMapGL */
 // createHighlightOverlay returns undefined, so tests set _overlayLayerIds themselves
 jest.mock('../../utils/highlightOverlay.js');
 const data = [{
@@ -112,6 +115,58 @@ describe('Layer', () => {
     expect(features.every(f => typeof f.id === 'number')).toBe(true);
     expect(layer.getFeaturesById(2)).toStrictEqual(layer.getFeaturesById('fdc6uOvgoji'));
     expect(layer.getFeaturesById(3)).toStrictEqual([]);
+  });
+  it('Should rebuild the id index after setFeatures() replaces the features', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    expect(layer.getFeaturesById('fdc6uOvgoji')).not.toStrictEqual([]);
+    layer.setFeatures([data[0]]);
+    expect(layer.getFeaturesById('fdc6uOvgoji')).toStrictEqual([]);
+    expect(layer.getFeaturesById('O6uvpzGd5pu')).not.toStrictEqual([]);
+  });
+  it('Should find a numeric uid before an internal numeric id, as uploaded GeoJSON can have numeric ids', () => {
+    const layer = new _Layer.default({
+      data: [_objectSpread(_objectSpread({}, data[0]), {}, {
+        properties: {
+          id: 2,
+          name: 'Bo'
+        }
+      }), _objectSpread(_objectSpread({}, data[1]), {}, {
+        properties: {
+          id: 7,
+          name: 'Bombali'
+        }
+      })]
+    });
+    expect(layer.getFeaturesById(2)).toMatchObject([{
+      id: 1,
+      properties: {
+        name: 'Bo'
+      }
+    }]);
+    expect(layer.getFeaturesById(1)).toMatchObject([{
+      id: 1,
+      properties: {
+        name: 'Bo'
+      }
+    }]);
+  });
+  it('Should return every feature sharing a uid, as uploaded GeoJSON ids need not be unique', () => {
+    const layer = new _Layer.default({
+      data: [_objectSpread(_objectSpread({}, data[0]), {}, {
+        properties: {
+          id: 'a',
+          name: 'Bo'
+        }
+      }), _objectSpread(_objectSpread({}, data[1]), {}, {
+        properties: {
+          id: 'a',
+          name: 'Bombali'
+        }
+      })]
+    });
+    expect(layer.getFeaturesById('a')).toHaveLength(2);
   });
   it('Should update the highlight overlay on highlight(), not the base source', () => {
     const layer = new _Layer.default({
