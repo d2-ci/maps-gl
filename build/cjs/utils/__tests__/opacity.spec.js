@@ -86,6 +86,11 @@ describe('opacity', () => {
     expect(mapgl.setPaintProperty).toHaveBeenCalledTimes(1);
     expect(mapgl.setPaintProperty).toHaveBeenCalledWith('layer1-symbol-highlight-halo', 'circle-opacity', 0.6);
   });
+  it('dampens a mask sub-layer to 60% of the requested opacity', () => {
+    const mapgl = createMapGL(['layer1-mask']);
+    (0, _opacity.setLayersOpacity)(mapgl, 'layer1', 1);
+    expect(mapgl.setPaintProperty).toHaveBeenCalledWith('layer1-mask', 'fill-opacity', 0.6);
+  });
   it('only touches layers whose id has the given prefix', () => {
     const mapgl = createMapGL(['layer1-line', 'layer2-line']);
     (0, _opacity.setLayersOpacity)(mapgl, 'layer1', 0.5);

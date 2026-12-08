@@ -39,6 +39,7 @@ class Layer extends _maplibreGl.Evented {
     this._features = [];
     this._isVisible = true;
     this._interactiveIds = [];
+    this._visibleIdsFilterExemptIds = new Set();
     this._overlayLayerIds = [];
     this._hoverIds = [];
     this._selectedIds = [];
@@ -231,7 +232,8 @@ class Layer extends _maplibreGl.Evented {
   addLayer(layer, layerOptions = {}) {
     const {
       isInteractive,
-      opacityFactor
+      opacityFactor,
+      excludeFromVisibleIdsFilter
     } = layerOptions;
     this._layers.push(layer);
     if (isInteractive) {
@@ -239,6 +241,11 @@ class Layer extends _maplibreGl.Evented {
     }
     if (opacityFactor) {
       this._opacityFactor = opacityFactor;
+    }
+
+    // e.g. a mask holding the hidden features, which a visible-ids filter would empty
+    if (excludeFromVisibleIdsFilter) {
+      this._visibleIdsFilterExemptIds.add(layer.id);
     }
   }
   getLayers() {
@@ -376,7 +383,7 @@ class Layer extends _maplibreGl.Evented {
       filter: baseFilter
     }) => {
       // Raster layers draw no features to filter
-      if (type === 'raster') {
+      if (type === 'raster' || this._visibleIdsFilterExemptIds.has(id)) {
         return;
       }
       // maps-gl builds this filter, and MapLibre's validation copies the whole style

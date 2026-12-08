@@ -5,6 +5,7 @@ function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" 
 function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 import { isPoint, isPolygon } from '../utils/filters.js';
 import { labelLayer } from '../utils/labels.js';
+import { strokeWidth } from '../utils/style.js';
 import Layer from './Layer.js';
 class Boundary extends Layer {
   constructor(options) {
@@ -22,7 +23,7 @@ class Boundary extends Layer {
       id: i + 1,
       properties: _objectSpread(_objectSpread({}, f.properties), {}, {
         color: f.properties.style.color,
-        width: f.properties.style.weight,
+        width: f.properties.style.weight ?? strokeWidth,
         radius
       })
     }));

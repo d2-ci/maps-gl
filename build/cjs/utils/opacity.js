@@ -17,12 +17,14 @@ const properties = {
   symbol: ['icon-opacity', 'text-opacity'],
   cluster: ['circle-opacity', 'circle-stroke-opacity'],
   count: ['text-opacity'],
-  halo: ['circle-opacity']
+  halo: ['circle-opacity'],
+  mask: ['fill-opacity']
 };
 const opacityFactor = {
   buffer: 0.2,
   'buffer-outline': 0.2,
-  halo: _style.iconHaloOpacity
+  halo: _style.iconHaloOpacity,
+  mask: _style.maskOpacity
 };
 const getOpacity = (key, opacity) => opacity * (opacityFactor[key] || 1);
 

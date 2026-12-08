@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", {
 exports.default = void 0;
 var _filters = require("../utils/filters.js");
 var _labels = require("../utils/labels.js");
+var _style = require("../utils/style.js");
 var _Layer = _interopRequireDefault(require("./Layer.js"));
 function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
 function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
@@ -29,7 +30,7 @@ class Boundary extends _Layer.default {
       id: i + 1,
       properties: _objectSpread(_objectSpread({}, f.properties), {}, {
         color: f.properties.style.color,
-        width: f.properties.style.weight,
+        width: f.properties.style.weight ?? _style.strokeWidth,
         radius
       })
     }));
