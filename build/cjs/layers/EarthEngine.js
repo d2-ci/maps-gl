@@ -223,11 +223,18 @@ class EarthEngine extends _Layer.default {
   // Filter the org units features shown
   filter(ids) {
     this._filteredFeatureIds = ids;
+    this._filteredIdSet = Array.isArray(ids) ? new Set(ids) : null;
     const source = this.getMapGL().getSource(this.getId());
     if (source) {
       source.setData((0, _geometry.featureCollection)(this.getFilteredFeatures()));
     }
     this._updateMask();
+    this._syncOverlay();
+  }
+
+  // Org units hidden by filter() lose their highlight too
+  _getOverlayIds() {
+    return (0, _core.filterVisibleIds)(super._getOverlayIds(), this._filteredIdSet);
   }
   _applyVisibleIds() {
     super._applyVisibleIds();

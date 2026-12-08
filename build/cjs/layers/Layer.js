@@ -149,8 +149,8 @@ class Layer extends _maplibreGl.Evented {
             mapgl.removeSource(id);
           }
         });
-        (0, _highlightOverlay.removeHighlightOverlay)(map, this.getId(), this._overlayLayerIds);
       }
+      (0, _highlightOverlay.removeHighlightOverlay)(map, this.getId(), this._overlayLayerIds);
       this._overlayLayerIds = [];
     }
     if (onClick) {
@@ -386,7 +386,11 @@ class Layer extends _maplibreGl.Evented {
     this._visibleIds = ids;
     this._visibleIdSet = ids ? new Set(ids) : null;
     this._applyVisibleIds();
-    this._syncOverlay();
+
+    // A group sub-layer has none, and emptying the overlay the group filled makes it blink
+    if (this._hoverIds.length || this._selectedIds.length) {
+      this._syncOverlay();
+    }
   }
 
   // Override if the layer can't be filtered by id
@@ -404,8 +408,16 @@ class Layer extends _maplibreGl.Evented {
       if (type === 'raster' || this._visibleIdsFilterExemptIds.has(id) || !mapgl.getLayer(id)) {
         return;
       }
-      mapgl.setFilter(id, buildVisibleIdsFilter(this._visibleIds, baseFilter));
+      // maps-gl builds this filter, and MapLibre's validation copies the whole style
+      mapgl.setFilter(id, buildVisibleIdsFilter(this._visibleIds, baseFilter), {
+        validate: false
+      });
     });
+  }
+
+  // Override if the layer hides features in other ways
+  _getOverlayIds() {
+    return (0, _core.filterVisibleIds)([...new Set([...this._hoverIds, ...this._selectedIds])], this._visibleIdSet);
   }
 
   // Syncs the highlight overlay with the currently visible hovered/selected ids
@@ -414,8 +426,7 @@ class Layer extends _maplibreGl.Evented {
     if (!map) {
       return;
     }
-    const ids = (0, _core.filterVisibleIds)([...new Set([...this._hoverIds, ...this._selectedIds])], this._visibleIdSet);
-    const features = ids.flatMap(id => this.getFeaturesById(id));
+    const features = this._getOverlayIds().flatMap(id => this.getFeaturesById(id));
     (0, _highlightOverlay.updateHighlightOverlay)(map, {
       id: this.getId(),
       features,

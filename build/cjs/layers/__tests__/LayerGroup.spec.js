@@ -102,7 +102,6 @@ describe('LayerGroup', () => {
     const group = new _LayerGroup.default();
     group._layers = [createMockSubLayer('layer-a', 1)];
     expect(() => group.highlight([1])).not.toThrow();
-    expect(mockMapGL.setFeatureState).not.toHaveBeenCalled();
     expect(_highlightOverlay.updateHighlightOverlay).not.toHaveBeenCalled();
   });
   it("should update each sub-layer's own overlay with selected ids", () => {

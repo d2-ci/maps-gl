@@ -320,6 +320,14 @@ describe('Layer', () => {
       color: '#FFC800'
     });
   });
+  it("Should leave the overlay alone when visible ids change on a layer without hover or selection, since a group fills its sub-layers' overlays", () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addTo(mockMap);
+    layer.setVisibleIds(['O6uvpzGd5pu']);
+    expect(_highlightOverlay.updateHighlightOverlay).not.toHaveBeenCalled();
+  });
   it('Should drop a hovered/selected id from the overlay once setVisibleIds() filters it out', () => {
     const layer = new _Layer.default({
       data
@@ -365,8 +373,12 @@ describe('Layer', () => {
     layer.addTo(mockMap);
     mockMapGL.getLayer.mockReturnValue(true);
     layer.setVisibleIds(['O6uvpzGd5pu', 'fdc6uOvgoji']);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', ['all', _filters.isPolygon, (0, _filters.idFilter)(['O6uvpzGd5pu', 'fdc6uOvgoji'])]);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', (0, _filters.idFilter)(['O6uvpzGd5pu', 'fdc6uOvgoji']));
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', ['all', _filters.isPolygon, (0, _filters.idFilter)(['O6uvpzGd5pu', 'fdc6uOvgoji'])], {
+      validate: false
+    });
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', (0, _filters.idFilter)(['O6uvpzGd5pu', 'fdc6uOvgoji']), {
+      validate: false
+    });
   });
   it('Should keep visible ids set while off the map, e.g. during a basemap switch, and apply them once added', () => {
     const layer = new _Layer.default({
@@ -379,7 +391,9 @@ describe('Layer', () => {
     expect(mockMapGL.setFilter).not.toHaveBeenCalled();
     mockMapGL.getLayer.mockReturnValue(true);
     layer.addTo(mockMap);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', (0, _filters.idFilter)(['O6uvpzGd5pu']));
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', (0, _filters.idFilter)(['O6uvpzGd5pu']), {
+      validate: false
+    });
   });
   it('Should not re-apply unchanged visible ids, which would redo every filter and the overlay', () => {
     const layer = new _Layer.default({
@@ -421,16 +435,16 @@ describe('Layer', () => {
     layer.addTo(mockMap);
     mockMapGL.getLayer.mockReturnValue(true);
     layer.setVisibleIds(['O6uvpzGd5pu']);
-    expect(mockMapGL.setFilter).not.toHaveBeenCalledWith('layer-1-raster', expect.anything());
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', expect.anything());
+    const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id);
+    expect(filteredIds).toEqual(['layer-1']);
   });
-  it('Should restore the original static filter when shown ids is cleared', () => {
+  it("Should restore each layer's own filter when visible ids are cleared", () => {
     const layer = new _Layer.default({
       data
     });
     layer.addLayer({
       id: 'layer-1',
-      filter: ['==', '$type', 'Polygon']
+      filter: _filters.isPolygon
     });
     layer.addLayer({
       id: 'layer-1-points'
@@ -439,8 +453,12 @@ describe('Layer', () => {
     mockMapGL.getLayer.mockReturnValue(true);
     layer.setVisibleIds(['O6uvpzGd5pu']);
     layer.setVisibleIds(null);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', ['==', '$type', 'Polygon']);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', null);
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', _filters.isPolygon, {
+      validate: false
+    });
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', null, {
+      validate: false
+    });
   });
   it('Should skip a layer registered with excludeFromVisibleIdsFilter, leaving its own filter untouched', () => {
     const layer = new _Layer.default({
@@ -458,8 +476,8 @@ describe('Layer', () => {
     mockMapGL.getLayer.mockReturnValue(true);
     mockMapGL.setFilter.mockClear();
     layer.setVisibleIds(['O6uvpzGd5pu']);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', expect.anything());
-    expect(mockMapGL.setFilter).not.toHaveBeenCalledWith('layer-1-mask', expect.anything());
+    const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id);
+    expect(filteredIds).toEqual(['layer-1']);
   });
   it('Should invalidate the map interactive-layer cache when visibility changes, so a re-shown layer stays clickable/hoverable', () => {
     const layer = new _Layer.default();
@@ -555,6 +573,14 @@ describe('Layer', () => {
     expect(() => layer.removeFrom(mockMap)).not.toThrow();
     expect(mockMapGL.removeLayer).not.toHaveBeenCalled();
     expect(mockMapGL.removeSource).not.toHaveBeenCalled();
+  });
+  it('Should forget its highlight overlay when removed while the style is loading, since the overlay registry is not part of the style', () => {
+    const layer = new _Layer.default();
+    layer.addTo(mockMap);
+    layer._overlayLayerIds = ['layer-1-highlight'];
+    mockMap.styleIsLoaded.mockReturnValue(false);
+    layer.removeFrom(mockMap);
+    expect(_highlightOverlay.removeHighlightOverlay).toHaveBeenCalledWith(mockMap, layer.getId(), ['layer-1-highlight']);
   });
   it('Should remove layers and sources once the style is loaded', () => {
     const layer = new _Layer.default();

@@ -20,6 +20,9 @@ const ICON_HALO_RADIUS = 14;
 const ICON_HALO_BLUR = 0.6;
 const ICON_HALO_COLOR = '#333333';
 
+// MapLibre 5's geojson-vt overflows the stack on large updateData() diffs (fixed in MapLibre 6)
+const MAX_DIFF_SIZE = 10000;
+
 // WeakMap so mapgl instances are not prevented from being GC'd
 const _overlays = new WeakMap();
 const getOverlays = mapgl => {
@@ -180,10 +183,14 @@ export const updateHighlightOverlay = (map, {
   const add = features.filter(feature => !overlay.featureIds.has(feature.id));
   const remove = [...overlay.featureIds].filter(featureId => !featureIds.has(featureId));
   if (add.length || remove.length) {
-    source.updateData({
-      add,
-      remove
-    });
+    if (add.length + remove.length > MAX_DIFF_SIZE) {
+      source.setData(featureCollection(features));
+    } else {
+      source.updateData({
+        add,
+        remove
+      });
+    }
     overlay.featureIds = featureIds;
     showWhenNeeded(mapgl, overlay);
   }
@@ -202,6 +209,12 @@ export const removeHighlightOverlay = (map, id, overlayLayerIds = []) => {
   if (!mapgl) {
     return;
   }
+
+  // The registry isn't part of the style, so it is cleared while a style loads too
+  getOverlays(mapgl).delete(sourceId);
+  if (!map.styleIsLoaded()) {
+    return;
+  }
   overlayLayerIds.forEach(layerId => {
     if (mapgl.getLayer(layerId)) {
       mapgl.removeLayer(layerId);
@@ -210,5 +223,4 @@ export const removeHighlightOverlay = (map, id, overlayLayerIds = []) => {
   if (mapgl.getSource(sourceId)) {
     mapgl.removeSource(sourceId);
   }
-  getOverlays(mapgl).delete(sourceId);
 };

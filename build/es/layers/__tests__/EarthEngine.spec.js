@@ -4,6 +4,7 @@ function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object
 function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == typeof i ? i : i + ""; }
 function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 /* global mockMap, mockMapGL */
+import * as highlightOverlay from '../../utils/highlightOverlay.js';
 import EarthEngine from '../EarthEngine.js';
 const urlFormat = 'https://earthengine.googleapis.com/v1alpha/projects/earthengine-legacy/maps/.../tiles/{z}/{x}/{y}';
 const token = {
@@ -248,6 +249,7 @@ describe('EarthEngine', () => {
     };
     beforeEach(() => {
       mockMapGL.getSource.mockReset();
+      mockMapGL.getLayer.mockReset();
       mockMapGL.setFilter.mockClear();
       mockMapGL.getStyle.mockReturnValue({
         layers: []
@@ -260,6 +262,19 @@ describe('EarthEngine', () => {
       } = await addLayerWithMaskSource();
       layer.filter(['O6uvpzGd5pu']);
       expect(featureIds(maskSource.setData.mock.lastCall[0]).sort()).toEqual(['DiszpKrYNg8', 'fdc6uOvgoji'].sort());
+    });
+    it('leaves selected org units hidden by filter() out of the highlight, as setVisibleIds() does', async () => {
+      const {
+        layer
+      } = await addLayerWithMaskSource();
+      const updateOverlay = jest.spyOn(highlightOverlay, 'updateHighlightOverlay').mockImplementation(() => {});
+      layer.select(['O6uvpzGd5pu', 'fdc6uOvgoji'], '#f00');
+      layer.filter(['fdc6uOvgoji', 'DiszpKrYNg8']);
+      const highlighted = updateOverlay.mock.lastCall[1].features.map(({
+        properties
+      }) => properties.id);
+      expect(highlighted).toEqual(['fdc6uOvgoji']);
+      updateOverlay.mockRestore();
     });
     it('setVisibleIds() masks the features it excludes', async () => {
       const {
@@ -340,9 +355,11 @@ describe('EarthEngine', () => {
       const {
         layer
       } = await addLayerWithMaskSource();
+      mockMapGL.getLayer.mockReturnValue(true);
       layer.setVisibleIds(['O6uvpzGd5pu']);
-      const maskFilterCalls = mockMapGL.setFilter.mock.calls.filter(([layerId]) => layerId === `${layer.getId()}-mask`);
-      expect(maskFilterCalls).toHaveLength(0);
+      const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id);
+      expect(filteredIds).toContain(`${layer.getId()}-polygon`);
+      expect(filteredIds).not.toContain(`${layer.getId()}-mask`);
     });
   });
 });
