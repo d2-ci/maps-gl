@@ -5,7 +5,7 @@ function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" 
 function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 /* global mockMap, mockMapGL */
 import { idFilter, isPolygon } from '../../utils/filters.js';
-import { setHighlightOverlayVisibility, updateHighlightOverlay } from '../../utils/highlightOverlay.js';
+import { removeHighlightOverlay, setHighlightOverlayVisibility, updateHighlightOverlay } from '../../utils/highlightOverlay.js';
 import Layer from '../Layer.js';
 
 // createHighlightOverlay returns undefined, so tests set _overlayLayerIds themselves
@@ -357,8 +357,12 @@ describe('Layer', () => {
     });
     layer.addTo(mockMap);
     layer.setVisibleIds(['O6uvpzGd5pu', 'fdc6uOvgoji']);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', ['all', isPolygon, idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji'])]);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji']));
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', ['all', isPolygon, idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji'])], {
+      validate: false
+    });
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', idFilter(['O6uvpzGd5pu', 'fdc6uOvgoji']), {
+      validate: false
+    });
   });
   it('Should not filter raster layers, which draw no features', () => {
     const layer = new Layer({
@@ -374,24 +378,28 @@ describe('Layer', () => {
     });
     layer.addTo(mockMap);
     layer.setVisibleIds(['O6uvpzGd5pu']);
-    expect(mockMapGL.setFilter).not.toHaveBeenCalledWith('layer-1-raster', expect.anything());
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', expect.anything());
+    const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id);
+    expect(filteredIds).toEqual(['layer-1']);
   });
-  it('Should restore the original static filter when shown ids is cleared', () => {
+  it("Should restore each layer's own filter when visible ids are cleared", () => {
     const layer = new Layer({
       data
     });
     layer.addLayer({
       id: 'layer-1',
-      filter: ['==', '$type', 'Polygon']
+      filter: isPolygon
     });
     layer.addLayer({
       id: 'layer-1-points'
     });
     layer.addTo(mockMap);
     layer.setVisibleIds(null);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', ['==', '$type', 'Polygon']);
-    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', null);
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', isPolygon, {
+      validate: false
+    });
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', null, {
+      validate: false
+    });
   });
   it('Should invalidate the map interactive-layer cache when visibility changes, so a re-shown layer stays clickable/hoverable', () => {
     const layer = new Layer();
@@ -487,6 +495,14 @@ describe('Layer', () => {
     expect(() => layer.removeFrom(mockMap)).not.toThrow();
     expect(mockMapGL.removeLayer).not.toHaveBeenCalled();
     expect(mockMapGL.removeSource).not.toHaveBeenCalled();
+  });
+  it('Should forget its highlight overlay when removed while the style is loading, since the overlay registry is not part of the style', () => {
+    const layer = new Layer();
+    layer.addTo(mockMap);
+    layer._overlayLayerIds = ['layer-1-highlight'];
+    mockMap.styleIsLoaded.mockReturnValue(false);
+    layer.removeFrom(mockMap);
+    expect(removeHighlightOverlay).toHaveBeenCalledWith(mockMap, layer.getId(), ['layer-1-highlight']);
   });
   it('Should remove layers and sources once the style is loaded', () => {
     const layer = new Layer();
