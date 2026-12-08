@@ -95,7 +95,16 @@ class DonutCluster extends _Cluster.default {
         if (!isCluster) {
           continue;
         }
+        const key = [coordinates.join(), properties.point_count, ...groups.map((group, i) => properties[`g${group.colorGroup ?? i}`])].join('|');
         let cluster = this.clusters[cluster_id];
+
+        // A cluster id can pass to another cluster while tiles reload
+        if (cluster && cluster._key !== key) {
+          cluster._listenerAc?.abort();
+          cluster.remove();
+          delete this.clustersOnScreen[cluster_id];
+          cluster = null;
+        }
         if (!cluster) {
           const segments = groups.map((group, i) => _objectSpread(_objectSpread({}, group), {}, {
             count: properties[`g${group.colorGroup ?? i}`] || 0
@@ -136,6 +145,7 @@ class DonutCluster extends _Cluster.default {
             signal
           });
           cluster._listenerAc = ac;
+          cluster._key = key;
           this.clusters[cluster_id] = cluster;
         }
         newClusters[cluster_id] = cluster;
@@ -192,12 +202,21 @@ class DonutCluster extends _Cluster.default {
       mapgl.off('move', this.updateClusters);
       mapgl.off('moveend', this.updateClusters);
     }
+    this.removeClusters();
+  }
+  removeClusters() {
     for (const id in this.clustersOnScreen) {
       this.clusters[id]?._listenerAc?.abort();
       this.clustersOnScreen[id].remove();
     }
     this.clustersOnScreen = {};
     this.clusters = {};
+  }
+
+  // Cluster ids pass to other clusters with new data, so markers are rebuilt
+  setVisibleIds(ids) {
+    this.removeClusters();
+    super.setVisibleIds(ids);
   }
   setOpacity(opacity) {
     super.setOpacity(opacity);

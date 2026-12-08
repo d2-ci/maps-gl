@@ -5,6 +5,7 @@ Object.defineProperty(exports, "__esModule", {
 });
 exports.default = void 0;
 var _centerOfMass = _interopRequireDefault(require("@turf/center-of-mass"));
+var _core = require("../utils/core.js");
 var _filters = require("../utils/filters.js");
 var _geometry = require("../utils/geometry.js");
 var _labels = require("../utils/labels.js");
@@ -100,6 +101,7 @@ class Cluster extends _Layer.default {
       this._polygonsOnMap = [];
 
       // Translate from polygon to point before clustering
+      // so highlight()/select() has no visible effect on polygons
       this._features = this._features.map(f => {
         if (f.geometry.type === 'Polygon') {
           this._polygons[f.id] = f;
@@ -205,6 +207,31 @@ class Cluster extends _Layer.default {
   getSourceFeatures() {
     return this.getMapGL().querySourceFeatures(this.getId());
   }
+
+  // Clusters can't be filtered by id, so the visible features are re-sent and re-clustered
+  setVisibleIds(ids) {
+    const mapgl = this.getMapGL();
+    const source = mapgl?.getSource(this.getId());
+    if (!source) {
+      return;
+    }
+    const visibleIds = ids ? new Set(ids) : null;
+    const features = visibleIds ? this.getFeatures().filter(f => visibleIds.has(f.properties.id)) : this.getFeatures();
+
+    // Its legs and cluster id belong to the old data
+    this.unspiderfy();
+    source.setData((0, _geometry.featureCollection)(features));
+    if (this._hasPolygons) {
+      mapgl.off('idle', this.updatePolygons);
+      mapgl.once('idle', this.updatePolygons);
+    }
+    const dropped = (0, _core.dropHiddenIds)(this._hoverIds, this._selectedIds, ids);
+    if (dropped) {
+      this._hoverIds = dropped.hoverIds;
+      this._selectedIds = dropped.selectedIds;
+      this._syncOverlay();
+    }
+  }
   onAdd() {
     const mapgl = this.getMapGL();
     const {
@@ -234,6 +261,7 @@ class Cluster extends _Layer.default {
   onRemove() {
     this.unspiderfy();
     this.spider = null;
+    this.getMapGL()?.off('idle', this.updatePolygons);
   }
 }
 var _default = exports.default = Cluster;

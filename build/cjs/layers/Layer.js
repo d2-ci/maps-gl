@@ -8,7 +8,10 @@ var _bbox = _interopRequireDefault(require("@turf/bbox"));
 var _maplibreGl = require("maplibre-gl");
 var _uuid = require("uuid");
 var _buffers = require("../utils/buffers.js");
+var _core = require("../utils/core.js");
+var _filters = require("../utils/filters.js");
 var _geometry = require("../utils/geometry.js");
+var _highlightOverlay = require("../utils/highlightOverlay.js");
 var _images = require("../utils/images.js");
 var _labels = require("../utils/labels.js");
 var _opacity = require("../utils/opacity.js");
@@ -18,6 +21,13 @@ function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t =
 function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
 function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == typeof i ? i : i + ""; }
 function _toPrimitive(t, r) { if ("object" != typeof t || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != typeof i) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
+const buildVisibleIdsFilter = (ids, baseFilter) => {
+  if (!ids) {
+    return baseFilter ?? null;
+  }
+  const idsFilter = (0, _filters.idFilter)(ids);
+  return baseFilter ? ['all', baseFilter, idsFilter] : idsFilter;
+};
 class Layer extends _maplibreGl.Evented {
   constructor(options = {}) {
     super();
@@ -29,6 +39,10 @@ class Layer extends _maplibreGl.Evented {
     this._features = [];
     this._isVisible = true;
     this._interactiveIds = [];
+    this._overlayLayerIds = [];
+    this._hoverIds = [];
+    this._selectedIds = [];
+    this._highlightColor = undefined;
     this.options = options;
     if (options.data) {
       this.setFeatures(options.data);
@@ -38,7 +52,9 @@ class Layer extends _maplibreGl.Evented {
     const {
       opacity,
       onClick,
-      onRightClick
+      onRightClick,
+      onMouseEnter,
+      onMouseLeave
     } = this.options;
     this._map = map;
     const mapgl = map.getMapGL();
@@ -66,6 +82,18 @@ class Layer extends _maplibreGl.Evented {
         }
       });
     }
+    if (map.styleIsLoaded()) {
+      this._overlayLayerIds = (0, _highlightOverlay.createHighlightOverlay)(map, {
+        id: this.getId(),
+        glLayers: layers,
+        beforeId
+      });
+
+      // Replays a highlight/selection recorded before the overlay existed
+      if (this._hoverIds.length || this._selectedIds.length) {
+        this._syncOverlay();
+      }
+    }
     if (!this.isVisible()) {
       this.setVisibility(false);
     }
@@ -78,6 +106,12 @@ class Layer extends _maplibreGl.Evented {
     if (onRightClick) {
       this.on('contextmenu', onRightClick);
     }
+    if (onMouseEnter) {
+      this.on('mouseenter', onMouseEnter);
+    }
+    if (onMouseLeave) {
+      this.on('mouseleave', onMouseLeave);
+    }
     this.onAdd();
   }
   removeFrom(map) {
@@ -86,7 +120,9 @@ class Layer extends _maplibreGl.Evented {
     const layers = this.getLayers();
     const {
       onClick,
-      onRightClick
+      onRightClick,
+      onMouseEnter,
+      onMouseLeave
     } = this.options;
     this.onRemove();
     if (mapgl) {
@@ -103,12 +139,20 @@ class Layer extends _maplibreGl.Evented {
           }
         });
       }
+      (0, _highlightOverlay.removeHighlightOverlay)(map, this.getId(), this._overlayLayerIds);
+      this._overlayLayerIds = [];
     }
     if (onClick) {
       this.off('click', onClick);
     }
     if (onRightClick) {
       this.off('contextmenu', onRightClick);
+    }
+    if (onMouseEnter) {
+      this.off('mouseenter', onMouseEnter);
+    }
+    if (onMouseLeave) {
+      this.off('mouseleave', onMouseLeave);
     }
     this._map = null;
   }
@@ -142,7 +186,11 @@ class Layer extends _maplibreGl.Evented {
             mapgl.setLayoutProperty(layer.id, 'visibility', value);
           }
         });
+        (0, _highlightOverlay.setHighlightOverlayVisibility)(this.getMap(), this.getId(), isVisible);
       }
+
+      // isInteractive() depends on visibility, so the map's cached interactive ids go stale
+      this.getMap()?.invalidateInteractiveLayerIds?.();
     }
     this._isVisible = isVisible;
   }
@@ -196,6 +244,9 @@ class Layer extends _maplibreGl.Evented {
   hasLayerId(id) {
     return this.getLayers().some(layer => layer.id === id);
   }
+  handlesMouseEnter() {
+    return Boolean(this.listens('mouseenter'));
+  }
   move() {
     const map = this.getMap();
     if (!map?.styleIsLoaded()) {
@@ -207,6 +258,11 @@ class Layer extends _maplibreGl.Evented {
       if (mapgl.getLayer(layer.id)) {
         mapgl.moveLayer(layer.id, beforeId);
       }
+    });
+
+    // Keeps the highlight overlay above the base layers
+    this._overlayLayerIds.forEach(layerId => {
+      mapgl.moveLayer(layerId, beforeId);
     });
   }
   getFeatures() {
@@ -279,12 +335,60 @@ class Layer extends _maplibreGl.Evented {
     return mapgl.getZoom() >= mapgl.getMaxZoom();
   }
 
-  // Highlight a layer feature
-  highlight(id) {
-    const map = this.getMap();
-    if (map) {
-      map.setHoverState(id ? this.getFeaturesById(id) : null);
+  // Hover and selection share one highlight color (last caller wins)
+
+  highlight(ids, color) {
+    this._hoverIds = (0, _core.normalizeIds)(ids);
+    this._highlightColor = color;
+    this._syncOverlay();
+  }
+  select(ids, color) {
+    this._selectedIds = (0, _core.normalizeIds)(ids);
+    this._highlightColor = color;
+    this._syncOverlay();
+  }
+
+  // null/undefined ids restore each layer's own filter
+  setVisibleIds(ids) {
+    const mapgl = this.getMapGL();
+    if (!mapgl) {
+      return;
     }
+    this.getLayers().forEach(({
+      id,
+      type,
+      filter: baseFilter
+    }) => {
+      // Raster layers draw no features to filter
+      if (type === 'raster') {
+        return;
+      }
+      // maps-gl builds this filter, and MapLibre's validation copies the whole style
+      mapgl.setFilter(id, buildVisibleIdsFilter(ids, baseFilter), {
+        validate: false
+      });
+    });
+    const dropped = (0, _core.dropHiddenIds)(this._hoverIds, this._selectedIds, ids);
+    if (dropped) {
+      this._hoverIds = dropped.hoverIds;
+      this._selectedIds = dropped.selectedIds;
+      this._syncOverlay();
+    }
+  }
+
+  // Syncs the highlight overlay with the union of hovered/selected ids
+  _syncOverlay() {
+    const map = this.getMap();
+    if (!map) {
+      return;
+    }
+    const ids = [...new Set([...this._hoverIds, ...this._selectedIds])];
+    const features = ids.flatMap(id => this.getFeaturesById(id));
+    (0, _highlightOverlay.updateHighlightOverlay)(map, {
+      id: this.getId(),
+      features,
+      color: this._highlightColor
+    });
   }
 
   // Override if needed in subclass

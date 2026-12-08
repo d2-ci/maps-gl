@@ -1,9 +1,13 @@
 "use strict";
 
+var _filters = require("../../utils/filters.js");
+var _highlightOverlay = require("../../utils/highlightOverlay.js");
 var _Layer = _interopRequireDefault(require("../Layer.js"));
 function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
 /* global mockMap, mockMapGL */
 
+// createHighlightOverlay returns undefined, so tests set _overlayLayerIds themselves
+jest.mock('../../utils/highlightOverlay.js');
 const data = [{
   type: 'Feature',
   properties: {
@@ -45,6 +49,22 @@ describe('Layer', () => {
     expect(layer.getMapGL()).toBe(mockMapGL);
     mockMapGL.getLayer.mockReturnValueOnce(true);
   });
+  it('Should re-move the highlight overlay after its base layers when moved, so it stays on top', () => {
+    const layer = new _Layer.default();
+    layer.addLayer({
+      id: 'layer-1'
+    });
+    layer.addTo(mockMap);
+    layer._overlayLayerIds = ['layer-1-highlight'];
+    mockMap.getBeforeLayerId.mockReturnValue('before-id');
+    mockMapGL.getLayer.mockReturnValue(true);
+    mockMapGL.moveLayer.mockClear();
+    layer.move();
+    expect(mockMapGL.moveLayer).toHaveBeenCalledWith('layer-1', 'before-id');
+    expect(mockMapGL.moveLayer).toHaveBeenCalledWith('layer-1-highlight', 'before-id');
+    const movedIds = mockMapGL.moveLayer.mock.calls.map(call => call[0]);
+    expect(movedIds.indexOf('layer-1-highlight')).toBeGreaterThan(movedIds.indexOf('layer-1'));
+  });
   it('Should add a non-interactive layer', () => {
     const layer = new _Layer.default();
     const mockMapLayer = {
@@ -74,6 +94,15 @@ describe('Layer', () => {
     expect(layer.hasLayerId(42)).toBe(true);
     expect(layer.isVisible()).toBe(true);
   });
+  it('Should handle mouseenter once the app passes onMouseEnter, so the map leaves hover highlighting to it', () => {
+    const layer = new _Layer.default({
+      onMouseEnter: jest.fn()
+    });
+    expect(layer.handlesMouseEnter()).toBe(false);
+    layer.addTo(mockMap);
+    expect(layer.handlesMouseEnter()).toBe(true);
+    expect(new _Layer.default().handlesMouseEnter()).toBe(false);
+  });
   it('Should add data features and create numeric ids', () => {
     const layer = new _Layer.default({
       data
@@ -84,28 +113,294 @@ describe('Layer', () => {
     expect(layer.getFeaturesById(2)).toStrictEqual(layer.getFeaturesById('fdc6uOvgoji'));
     expect(layer.getFeaturesById(3)).toStrictEqual([]);
   });
-  it('Should set feature hover state', () => {
+  it('Should update the highlight overlay on highlight(), not the base source', () => {
     const layer = new _Layer.default({
       data
     });
-    const mockFn = mockMap.setHoverState;
     const source = layer.getId();
     layer.addTo(mockMap);
     layer.highlight('fdc6uOvgoji');
-    expect(mockFn).toHaveBeenCalled();
-    expect(mockFn.mock.calls[0][0]).toMatchObject([{
+    expect(_highlightOverlay.updateHighlightOverlay).toHaveBeenCalledTimes(1);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.calls[0][1].features).toMatchObject([{
       id: 2,
       source
     }]);
     layer.highlight(1);
-    expect(mockFn).toHaveBeenCalledTimes(2);
-    expect(mockFn.mock.calls[1][0]).toMatchObject([{
+    expect(_highlightOverlay.updateHighlightOverlay).toHaveBeenCalledTimes(2);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.calls[1][1].features).toMatchObject([{
       id: 1,
       source
     }]);
     layer.highlight('abc');
-    expect(mockFn).toHaveBeenCalledTimes(3);
-    expect(mockFn).toHaveBeenLastCalledWith([]);
+    expect(_highlightOverlay.updateHighlightOverlay).toHaveBeenCalledTimes(3);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].features).toEqual([]);
+    expect(mockMap.setHoverState).not.toHaveBeenCalled();
+  });
+  it('Should update the highlight overlay for multiple ids at once', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    const source = layer.getId();
+    layer.addTo(mockMap);
+    layer.highlight(['O6uvpzGd5pu', 'fdc6uOvgoji']);
+    expect(_highlightOverlay.updateHighlightOverlay).toHaveBeenCalledTimes(1);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.calls[0][1].features).toMatchObject([{
+      id: 1,
+      source
+    }, {
+      id: 2,
+      source
+    }]);
+  });
+  it('Should clear the highlight overlay for an empty array or null', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addTo(mockMap);
+    layer.highlight([]);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].features).toEqual([]);
+    layer.highlight(null);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].features).toEqual([]);
+  });
+  it('Should update the highlight overlay with selected ids, keyed independently from hover', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    const source = layer.getId();
+    layer.addTo(mockMap);
+    layer.select(['O6uvpzGd5pu', 'fdc6uOvgoji']);
+    expect(_highlightOverlay.updateHighlightOverlay).toHaveBeenCalledTimes(1);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.calls[0][1].features).toMatchObject([{
+      id: 1,
+      source
+    }, {
+      id: 2,
+      source
+    }]);
+    expect(mockMap.setHoverState).not.toHaveBeenCalled();
+  });
+  it('Should clear selected ids from the overlay for an empty array or null', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addTo(mockMap);
+    layer.select([]);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].features).toEqual([]);
+    layer.select(null);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].features).toEqual([]);
+  });
+  it('Should forward a caller-chosen color to highlight()/select()', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addTo(mockMap);
+    layer.highlight('fdc6uOvgoji', '#FFC800');
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].color).toBe('#FFC800');
+    layer.select(['O6uvpzGd5pu'], '#FF0000');
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].color).toBe('#FF0000');
+  });
+  it('Should combine hover and a persistent selection into one overlay update instead of one clobbering the other', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    const source = layer.getId();
+    layer.addTo(mockMap);
+    layer.select(['O6uvpzGd5pu']);
+    layer.highlight('fdc6uOvgoji');
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].features).toMatchObject([{
+      id: 2,
+      source
+    }, {
+      id: 1,
+      source
+    }]);
+  });
+  it('Should let the last highlight()/select() color win for the whole overlay, by design', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addTo(mockMap);
+    layer.select(['O6uvpzGd5pu'], 'red');
+    layer.highlight('fdc6uOvgoji', 'blue');
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].color).toBe('blue');
+  });
+  it('Should replay a pending highlight into the overlay once it is (re-)created, e.g. after a style reload', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    const source = layer.getId();
+    layer.addTo(mockMap);
+    layer.highlight('fdc6uOvgoji', '#FFC800');
+    _highlightOverlay.updateHighlightOverlay.mockClear();
+
+    // Re-adding recreates the overlay
+    layer.addTo(mockMap);
+    expect(_highlightOverlay.updateHighlightOverlay).toHaveBeenCalledTimes(1);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.calls[0][1]).toMatchObject({
+      features: [{
+        id: 2,
+        source
+      }],
+      color: '#FFC800'
+    });
+  });
+  it('Should keep a highlight and selection made while off the map, e.g. during a basemap switch, and draw them once added', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    const source = layer.getId();
+    layer.highlight('fdc6uOvgoji', '#FFC800');
+    layer.select(['O6uvpzGd5pu'], '#FFC800');
+    expect(_highlightOverlay.updateHighlightOverlay).not.toHaveBeenCalled();
+    layer.addTo(mockMap);
+    expect(_highlightOverlay.updateHighlightOverlay).toHaveBeenCalledTimes(1);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.calls[0][1]).toMatchObject({
+      features: [{
+        id: 2,
+        source
+      }, {
+        id: 1,
+        source
+      }],
+      color: '#FFC800'
+    });
+  });
+  it('Should drop a hovered/selected id from the overlay once setVisibleIds() filters it out', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    const source = layer.getId();
+    layer.addTo(mockMap);
+    layer.highlight(['O6uvpzGd5pu', 'fdc6uOvgoji']);
+    _highlightOverlay.updateHighlightOverlay.mockClear();
+    layer.setVisibleIds(['fdc6uOvgoji']);
+    expect(_highlightOverlay.updateHighlightOverlay).toHaveBeenCalledTimes(1);
+    expect(_highlightOverlay.updateHighlightOverlay.mock.lastCall[1].features).toMatchObject([{
+      id: 2,
+      source
+    }]);
+  });
+  it('Should leave the overlay untouched when setVisibleIds() clears the filter (nothing to drop)', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addTo(mockMap);
+    layer.highlight(['O6uvpzGd5pu']);
+    _highlightOverlay.updateHighlightOverlay.mockClear();
+    layer.setVisibleIds(null);
+    expect(_highlightOverlay.updateHighlightOverlay).not.toHaveBeenCalled();
+  });
+  it('Should restrict rendered features to the given ids, ANDed with any existing static filter', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addLayer({
+      id: 'layer-1',
+      filter: _filters.isPolygon
+    });
+    layer.addLayer({
+      id: 'layer-1-points'
+    });
+    layer.addTo(mockMap);
+    layer.setVisibleIds(['O6uvpzGd5pu', 'fdc6uOvgoji']);
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', ['all', _filters.isPolygon, (0, _filters.idFilter)(['O6uvpzGd5pu', 'fdc6uOvgoji'])], {
+      validate: false
+    });
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', (0, _filters.idFilter)(['O6uvpzGd5pu', 'fdc6uOvgoji']), {
+      validate: false
+    });
+  });
+  it('Should not filter raster layers, which draw no features', () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addLayer({
+      id: 'layer-1-raster',
+      type: 'raster'
+    });
+    layer.addLayer({
+      id: 'layer-1',
+      filter: _filters.isPolygon
+    });
+    layer.addTo(mockMap);
+    layer.setVisibleIds(['O6uvpzGd5pu']);
+    const filteredIds = mockMapGL.setFilter.mock.calls.map(([id]) => id);
+    expect(filteredIds).toEqual(['layer-1']);
+  });
+  it("Should restore each layer's own filter when visible ids are cleared", () => {
+    const layer = new _Layer.default({
+      data
+    });
+    layer.addLayer({
+      id: 'layer-1',
+      filter: _filters.isPolygon
+    });
+    layer.addLayer({
+      id: 'layer-1-points'
+    });
+    layer.addTo(mockMap);
+    layer.setVisibleIds(null);
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1', _filters.isPolygon, {
+      validate: false
+    });
+    expect(mockMapGL.setFilter).toHaveBeenCalledWith('layer-1-points', null, {
+      validate: false
+    });
+  });
+  it('Should invalidate the map interactive-layer cache when visibility changes, so a re-shown layer stays clickable/hoverable', () => {
+    const layer = new _Layer.default();
+    layer.addLayer({
+      id: 'layer-1'
+    });
+    layer.addTo(mockMap);
+    layer._overlayLayerIds = [];
+    mockMapGL.getLayer.mockReturnValue(true);
+    layer.setVisibility(false);
+    expect(mockMap.invalidateInteractiveLayerIds).toHaveBeenCalledTimes(1);
+    layer.setVisibility(true);
+    expect(mockMap.invalidateInteractiveLayerIds).toHaveBeenCalledTimes(2);
+  });
+  it('Should hide/show the highlight overlay along with its base layer, so a hidden layer has no leftover glow', () => {
+    const layer = new _Layer.default();
+    layer.addLayer({
+      id: 'layer-1'
+    });
+    layer.addTo(mockMap);
+    mockMapGL.getLayer.mockReturnValue(true);
+    mockMapGL.setLayoutProperty.mockClear();
+    layer.setVisibility(false);
+    expect(mockMapGL.setLayoutProperty).toHaveBeenCalledWith('layer-1', 'visibility', 'none');
+    expect(_highlightOverlay.setHighlightOverlayVisibility).toHaveBeenLastCalledWith(mockMap, layer.getId(), false);
+    layer.setVisibility(true);
+    expect(_highlightOverlay.setHighlightOverlayVisibility).toHaveBeenLastCalledWith(mockMap, layer.getId(), true);
+  });
+  it('Should wire and unwire onMouseEnter/onMouseLeave callbacks', () => {
+    const onMouseEnter = jest.fn();
+    const onMouseLeave = jest.fn();
+    const layer = new _Layer.default({
+      onMouseEnter,
+      onMouseLeave
+    });
+    layer.addTo(mockMap);
+    layer.fire('mouseenter');
+    layer.fire('mouseleave');
+    expect(onMouseEnter).toHaveBeenCalledTimes(1);
+    expect(onMouseLeave).toHaveBeenCalledTimes(1);
+    layer.removeFrom(mockMap);
+    layer.fire('mouseenter');
+    layer.fire('mouseleave');
+    expect(onMouseEnter).toHaveBeenCalledTimes(1);
+    expect(onMouseLeave).toHaveBeenCalledTimes(1);
+  });
+  it('Should reset _overlayLayerIds on removal, so a stale id is never moved/toggled after re-adding', () => {
+    const layer = new _Layer.default();
+    layer.addLayer({
+      id: 'layer-1'
+    });
+    layer.addTo(mockMap);
+    layer._overlayLayerIds = ['layer-1-highlight'];
+    layer.removeFrom(mockMap);
+    expect(layer._overlayLayerIds).toEqual([]);
   });
   it('Should apply opacity once the style is loaded', () => {
     const layer = new _Layer.default();
@@ -147,6 +442,14 @@ describe('Layer', () => {
     expect(mockMapGL.removeLayer).not.toHaveBeenCalled();
     expect(mockMapGL.removeSource).not.toHaveBeenCalled();
   });
+  it('Should forget its highlight overlay when removed while the style is loading, since the overlay registry is not part of the style', () => {
+    const layer = new _Layer.default();
+    layer.addTo(mockMap);
+    layer._overlayLayerIds = ['layer-1-highlight'];
+    mockMap.styleIsLoaded.mockReturnValue(false);
+    layer.removeFrom(mockMap);
+    expect(_highlightOverlay.removeHighlightOverlay).toHaveBeenCalledWith(mockMap, layer.getId(), ['layer-1-highlight']);
+  });
   it('Should remove layers and sources once the style is loaded', () => {
     const layer = new _Layer.default();
     layer.addLayer({
@@ -173,6 +476,7 @@ describe('Layer', () => {
     // Simulates a partially added/removed set of sub-layers
     mockMapGL.getLayer.mockImplementation(id => id === 'x-polygon');
     layer.addTo(mockMap);
+    layer._overlayLayerIds = [];
     layer.setVisibility(false);
     expect(mockMapGL.setLayoutProperty).toHaveBeenCalledWith('x-polygon', 'visibility', 'none');
     expect(mockMapGL.setLayoutProperty).not.toHaveBeenCalledWith('x-point', 'visibility', expect.anything());
@@ -197,6 +501,7 @@ describe('Layer', () => {
       id: 'x-point'
     });
     layer.addTo(mockMap);
+    layer._overlayLayerIds = [];
     mockMap.getBeforeLayerId.mockReturnValue('before-id');
     mockMapGL.getLayer.mockImplementation(id => id === 'x-polygon');
     layer.move();

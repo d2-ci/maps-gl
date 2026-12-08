@@ -4,6 +4,7 @@ Object.defineProperty(exports, "__esModule", {
   value: true
 });
 exports.default = void 0;
+var _filters = require("../utils/filters.js");
 var _labels = require("../utils/labels.js");
 var _Layer = _interopRequireDefault(require("./Layer.js"));
 function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
@@ -50,7 +51,7 @@ class Boundary extends _Layer.default {
         'line-color': ['get', 'color'],
         'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], ['+', ['get', 'width'], 2], ['get', 'width']]
       },
-      filter: ['==', '$type', 'Polygon']
+      filter: _filters.isPolygon
     }, {
       isInteractive
     });
@@ -66,7 +67,7 @@ class Boundary extends _Layer.default {
         'circle-stroke-color': ['get', 'color'],
         'circle-stroke-width': ['case', ['boolean', ['feature-state', 'hover'], false], ['+', ['get', 'width'], 2], ['get', 'width']]
       },
-      filter: ['==', '$type', 'Point']
+      filter: _filters.isPoint
     }, {
       isInteractive
     });
